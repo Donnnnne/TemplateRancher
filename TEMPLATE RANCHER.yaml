@@ -1,0 +1,313 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: 5adefd9bbf6d4dfc95453090cabdd7a7
+      name: TEMPLATES/CUSTOM/KUBERNETES
+  templates:
+    - uuid: f2b36058a71e4557bae9020705627627
+      template: 'TEMPLATE RANCHER'
+      name: 'TEMPLATE RANCHER'
+      groups:
+        - name: TEMPLATES/CUSTOM/KUBERNETES
+      discovery_rules:
+        - uuid: 1b36c098498a4692a06ec5ce2fdaf3d6
+          name: 'DESCOBERTA DAEMONSETS'
+          type: HTTP_AGENT
+          key: daemonsets.prometheus.discovery
+          delay: 1h
+          filter:
+            conditions:
+              - macro: '{#DAEMONSET}'
+                value: '[^\s]*'
+                formulaid: A
+          lifetime: 60d
+          item_prototypes:
+            - uuid: 53df65d1e5cb4747bdb01df23ecabf35
+              name: 'DAEMONSET {#DAEMONSET} DO NAMESPACE {#NAMESPACE} REPLICAS DISPONIVEIS'
+              type: HTTP_AGENT
+              key: 'prometheus.daemonset.replicas.available[{#DAEMONSET},{#NAMESPACE}]'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.data.result[0].value[1]'
+              url: '{$URL}/api/v1/query?query=kube_daemonset_status_number_available{daemonset="{#DAEMONSET}",namespace="{#NAMESPACE}"}'
+            - uuid: ce573620d5694fcebc26fc162ed38360
+              name: 'DAEMONSET {#DAEMONSET} DO NAMESPACE {#NAMESPACE} REPLICAS DISPONIVEIS DIFERENTE DO ESPERADO'
+              type: CALCULATED
+              key: 'prometheus.daemonset.replicas.difference[{#DAEMONSET},{#NAMESPACE}]'
+              params: 'last(//prometheus.daemonset.replicas.expected[{#DAEMONSET},{#NAMESPACE}])-last(//prometheus.daemonset.replicas.available[{#DAEMONSET},{#NAMESPACE}])'
+              trigger_prototypes:
+                - uuid: 4d8320efac8f418a944d523543874719
+                  expression: 'count(/TEMPLATE RANCHER/prometheus.daemonset.replicas.difference[{#DAEMONSET},{#NAMESPACE}],#5,"gt",0)=5'
+                  name: 'Daemonset {#DAEMONSET} no namespace {#NAMESPACE} esta com replicas disponiveis < que o esperado'
+                  priority: AVERAGE
+            - uuid: add287b6bae94dffa2bb33efdea696e4
+              name: 'DAEMONSET {#DAEMONSET} DO NAMESPACE {#NAMESPACE} REPLICAS ESPERADAS'
+              type: HTTP_AGENT
+              key: 'prometheus.daemonset.replicas.expected[{#DAEMONSET},{#NAMESPACE}]'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.data.result[0].value[1]'
+              url: '{$URL}/api/v1/query?query=kube_daemonset_status_desired_number_scheduled{daemonset="{#DAEMONSET}",namespace="{#NAMESPACE}"}'
+          url: '{$URL}/api/v1/query?query=kube_daemonset_status_desired_number_scheduled{namespace=~"{$NAMESPACE}"}'
+          lld_macro_paths:
+            - lld_macro: '{#DAEMONSET}'
+              path: $.metric.daemonset
+            - lld_macro: '{#NAMESPACE}'
+              path: $.metric.namespace
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.data.result[*]'
+        - uuid: 46c5189847174f5aaa5323df91abe600
+          name: 'DESCOBERTA DEPLOYMENTS'
+          type: HTTP_AGENT
+          key: deployments.prometheus.discovery
+          delay: 1h
+          filter:
+            conditions:
+              - macro: '{#DEPLOYMENT}'
+                value: '[^\s]*'
+                formulaid: A
+          lifetime: 60d
+          item_prototypes:
+            - uuid: 453b3c62644b4fa6853a3f380b8d0810
+              name: 'DEPLOYMENT {#DEPLOYMENT} DO NAMESPACE {#NAMESPACE} REPLICAS DISPONIVEIS'
+              type: HTTP_AGENT
+              key: 'prometheus.deployment.replicas.available[{#DEPLOYMENT},{#NAMESPACE}]'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.data.result[0].value[1]'
+              url: '{$URL}/api/v1/query?query=kube_deployment_status_replicas_available{namespace=~"{#NAMESPACE}",deployment="{#DEPLOYMENT}"}'
+            - uuid: f62f6bdd633c49868a4f8d4e2294853d
+              name: 'DEPLOYMENT {#DEPLOYMENT} DO NAMESPACE {#NAMESPACE} REPLICAS DISPONIVEIS DIFERENTE DO ESPERADO'
+              type: CALCULATED
+              key: 'prometheus.deployment.replicas.difference[{#DEPLOYMENT},{#NAMESPACE}]'
+              params: 'last(//prometheus.deployment.replicas.expected[{#DEPLOYMENT},{#NAMESPACE}])-last(//prometheus.deployment.replicas.available[{#DEPLOYMENT},{#NAMESPACE}])'
+              trigger_prototypes:
+                - uuid: e102a188e9ad4250bf55146d745b14f5
+                  expression: 'count(/TEMPLATE RANCHER/prometheus.deployment.replicas.difference[{#DEPLOYMENT},{#NAMESPACE}],#5,"gt",0)=5'
+                  name: 'Deployment {#DEPLOYMENT} no namespace {#NAMESPACE} esta com replicas disponiveis < que o esperado'
+                  priority: AVERAGE
+            - uuid: 16477dbda72449bc87ff8577faebc73d
+              name: 'DEPLOYMENT {#DEPLOYMENT} DO NAMESPACE {#NAMESPACE} REPLICAS ESPERADAS'
+              type: HTTP_AGENT
+              key: 'prometheus.deployment.replicas.expected[{#DEPLOYMENT},{#NAMESPACE}]'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.data.result[0].value[1]'
+              url: '{$URL}/api/v1/query?query=kube_deployment_status_replicas{namespace=~"{#NAMESPACE}",deployment="{#DEPLOYMENT}"}'
+          url: '{$URL}/api/v1/query?query=kube_deployment_status_replicas{namespace=~"{$NAMESPACE}"}'
+          lld_macro_paths:
+            - lld_macro: '{#DEPLOYMENT}'
+              path: $.metric.deployment
+            - lld_macro: '{#NAMESPACE}'
+              path: $.metric.namespace
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.data.result[*]'
+        - uuid: ba23e11aa629418aa1e0db44da9652ad
+          name: 'DESCOBERTA NODES'
+          type: HTTP_AGENT
+          key: nodes.prometheus.discovery
+          delay: 1h
+          lifetime: 60d
+          item_prototypes:
+            - uuid: e7667917102944a88a6fcc85cf5a1d9f
+              name: 'STATE NODE {#NODE_NAME}'
+              type: HTTP_AGENT
+              key: 'prometheus.node.status[{#NODE_NAME}]'
+              value_type: TEXT
+              trends: '0'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.data.result[?(@.metric.condition=="Ready" && @.value[1]=="1")].metric.status'
+                - type: REGEX
+                  parameters:
+                    - '\[\"(.*)\"\]'
+                    - \1
+              url: '{$URL}/api/v1/query?query=kube_node_status_condition{node="{#NODE_NAME}"}'
+              trigger_prototypes:
+                - uuid: 0148122c75df4196a4cb99763a6a6a55
+                  expression: 'last(/TEMPLATE RANCHER/prometheus.node.status[{#NODE_NAME}])<> "true"'
+                  name: 'STATUS DO NODE {#NODE_NAME} DIFERENTE DE READY'
+                  priority: HIGH
+          url: '{$URL}/api/v1/query?query=kube_node_info'
+          lld_macro_paths:
+            - lld_macro: '{#NODE_NAME}'
+              path: $.metric.node
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.data.result[*]'
+        - uuid: 5ce34b9544d249f389465bc9201a059d
+          name: 'DESCOBERTA PODS COM RESTART'
+          type: HTTP_AGENT
+          key: pods.prometheus.discovery
+          delay: 1h
+          filter:
+            conditions:
+              - macro: '{#POD}'
+                value: '^api-dnit.*$'
+                formulaid: A
+          item_prototypes:
+            - uuid: c7ff38f35404475baf7f09c541b752a4
+              name: 'RESTART DOS PODS ({#POD}) - {#CONTAINER}'
+              type: HTTP_AGENT
+              key: 'pod.restart[{#POD},{#CONTAINER}]'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.data.result[0].value[1]'
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - '500'
+              url: '{$URL}/api/v1/query?query=kube_pod_container_status_restarts_total{pod="{#POD}",container="{#CONTAINER}"}'
+              trigger_prototypes:
+                - uuid: a84b0c6ea79943e4bfb7112f09b990a6
+                  expression: 'change(/TEMPLATE RANCHER/pod.restart[{#POD},{#CONTAINER}]) > 0'
+                  recovery_mode: RECOVERY_EXPRESSION
+                  recovery_expression: |
+                    max(/TEMPLATE RANCHER/pod.restart[{#POD},{#CONTAINER}],3m)
+                    -
+                    min(/TEMPLATE RANCHER/pod.restart[{#POD},{#CONTAINER}],3m)
+                    =0
+                  name: 'Reinicio detectado no CONTAINER {#CONTAINER}'
+                  priority: WARNING
+                  tags:
+                    - tag: 'ABERTURA DE CHAMADO'
+                      value: NAO
+                    - tag: 'ALERTA GOOGLE CHAT WEBHOOK'
+                      value: MAPEAR
+          url: '{$URL}/api/v1/query?query=kube_pod_container_status_restarts_total'
+          lld_macro_paths:
+            - lld_macro: '{#CONTAINER}'
+              path: $.metric.container
+            - lld_macro: '{#NAMESPACE}'
+              path: $.metric.namespace
+            - lld_macro: '{#POD}'
+              path: $.metric.pod
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.data.result[*]'
+        - uuid: 0adb58e8e2584449a107fdba5c09288e
+          name: 'DESCOBERTA STATEFULSET'
+          type: HTTP_AGENT
+          key: statefulsets.prometheus.discovery
+          delay: 1h
+          filter:
+            conditions:
+              - macro: '{#STATEFULSET}'
+                value: '[^\s]*'
+                formulaid: A
+          lifetime: 60d
+          item_prototypes:
+            - uuid: 44e58125156d4af4870df99856795a6a
+              name: 'STATEFULSET {#STATEFULSET} DO NAMESPACE {#NAMESPACE} REPLICAS DISPONIVEIS'
+              type: HTTP_AGENT
+              key: 'prometheus.statefulset.replicas.available[{#STATEFULSET},{#NAMESPACE}]'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.data.result[0].value[1]'
+              url: '{$URL}/api/v1/query?query=kube_statefulset_status_replicas_available{namespace=~"{$NAMESPACE}",statefulset="{#STATEFULSET}"}'
+            - uuid: 5973fa949e3c46b78f0e029db4ca94d4
+              name: 'STATEFULSET {#STATEFULSET} DO NAMESPACE {#NAMESPACE} REPLICAS DISPONIVEIS DIFERENTE DO ESPERADO'
+              type: CALCULATED
+              key: 'prometheus.statefulset.replicas.difference[{#STATEFULSET},{#NAMESPACE}]'
+              params: 'last(//prometheus.statefulset.replicas.expected[{#STATEFULSET},{#NAMESPACE}])-last(//prometheus.statefulset.replicas.available[{#STATEFULSET},{#NAMESPACE}])'
+              trigger_prototypes:
+                - uuid: 9f7029eed3a14c4eaffa5b23610a49eb
+                  expression: 'count(/TEMPLATE RANCHER/prometheus.statefulset.replicas.difference[{#STATEFULSET},{#NAMESPACE}],#5,"gt",0)=5'
+                  name: 'Statefulset {#STATEFULSET} no namespace {#NAMESPACE} esta com replicas disponiveis < que o esperado'
+                  priority: AVERAGE
+            - uuid: d475bca017af46049f2a318dec934f5d
+              name: 'STATEFULSET {#STATEFULSET} DO NAMESPACE {#NAMESPACE} REPLICAS ESPERADAS'
+              type: HTTP_AGENT
+              key: 'prometheus.statefulset.replicas.expected[{#STATEFULSET},{#NAMESPACE}]'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.data.result[0].value[1]'
+              url: '{$URL}/api/v1/query?query=kube_statefulset_status_replicas{namespace=~"{$NAMESPACE}",statefulset="{#STATEFULSET}"}'
+          url: '{$URL}/api/v1/query?query=kube_statefulset_status_replicas{namespace=~"{$NAMESPACE}"}'
+          lld_macro_paths:
+            - lld_macro: '{#NAMESPACE}'
+              path: $.metric.namespace
+            - lld_macro: '{#STATEFULSET}'
+              path: $.metric.statefulset
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.data.result[*]'
+        - uuid: 7ed18582ec974838bfe5d6a79900608c
+          name: 'DESCOBERTA WORKLOAD LIMITS'
+          type: HTTP_AGENT
+          key: workloads.prometheus.discovery
+          delay: 1h
+          item_prototypes:
+            - uuid: 1b2d5003b4494f59b5b44dc2941a568c
+              name: 'LIMITE CONSUMO CPU {#TYPE} {#WORKLOAD} ({#NAMESPACE})'
+              type: HTTP_AGENT
+              key: 'workload.cpu.limit.perc[{#TYPE},{#WORKLOAD},{#NAMESPACE}]'
+              value_type: FLOAT
+              units: '%'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.data.result[0].value[1]'
+                  error_handler: DISCARD_VALUE
+              url: '{$URL}/api/v1/query?query=100*sum(node_namespace_pod_container:container_cpu_usage_seconds_total:sum_irate%7Bnamespace=%22{#NAMESPACE}%22%7D*on(namespace,pod)group_left(workload,workload_type)namespace_workload_pod:kube_pod_owner:relabel%7Bworkload=%22{#WORKLOAD}%22,workload_type=%22{#TYPE}%22%7D)%20by%20(workload,workload_type)/sum(kube_pod_container_resource_limits%7Bresource=%22cpu%22,namespace=%22{#NAMESPACE}%22%7D*on(namespace,pod)group_left(workload,workload_type)namespace_workload_pod:kube_pod_owner:relabel%7Bworkload=%22{#WORKLOAD}%22,workload_type=%22{#TYPE}%22%7D)%20by%20(workload,workload_type)'
+              trigger_prototypes:
+                - uuid: c3bc64b5727640ebb39d1317bc9f3a2d
+                  expression: 'avg(/TEMPLATE RANCHER/workload.cpu.limit.perc[{#TYPE},{#WORKLOAD},{#NAMESPACE}],30m) > 90'
+                  recovery_mode: RECOVERY_EXPRESSION
+                  recovery_expression: 'avg(/TEMPLATE RANCHER/workload.cpu.limit.perc[{#TYPE},{#WORKLOAD},{#NAMESPACE}],5m) < 90'
+                  name: 'Uso medio de CPU {#WORKLOAD} {#TYPE} no {#NAMESPACE} > {$CPU.THRESHOLD}% for 30m — {ITEM.LASTVALUE}'
+                  priority: WARNING
+            - uuid: d06d0a0785c64fb08052d9f121b6cff1
+              name: 'LIMITE CONSUMO MEMORIA {#TYPE} {#WORKLOAD} ({#NAMESPACE})'
+              type: HTTP_AGENT
+              key: 'workload.mem.limit.perc[{#TYPE},{#WORKLOAD},{#NAMESPACE}]'
+              value_type: FLOAT
+              units: '%'
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$.data.result[0].value[1]'
+                  error_handler: DISCARD_VALUE
+              url: '{$URL}/api/v1/query?query=100*sum(container_memory_working_set_bytes%7Bnamespace=%22{#NAMESPACE}%22,container!=%22%22,image!=%22%22%7D*on(namespace,pod)group_left(workload,workload_type)namespace_workload_pod:kube_pod_owner:relabel%7Bworkload=%22{#WORKLOAD}%22,workload_type=%22{#TYPE}%22%7D)%20by%20(workload,workload_type)/sum(kube_pod_container_resource_limits%7Bresource=%22memory%22,namespace=%22{#NAMESPACE}%22%7D*on(namespace,pod)group_left(workload,workload_type)namespace_workload_pod:kube_pod_owner:relabel%7Bworkload=%22{#WORKLOAD}%22,workload_type=%22{#TYPE}%22%7D)%20by%20(workload,workload_type)'
+              trigger_prototypes:
+                - uuid: 8a09df659154417aa242a1216ec76bba
+                  expression: 'avg(/TEMPLATE RANCHER/workload.mem.limit.perc[{#TYPE},{#WORKLOAD},{#NAMESPACE}],30m) > 90'
+                  recovery_mode: RECOVERY_EXPRESSION
+                  recovery_expression: 'avg(/TEMPLATE RANCHER/workload.mem.limit.perc[{#TYPE},{#WORKLOAD},{#NAMESPACE}],5m) < 90'
+                  name: 'Uso medio de memoria {#WORKLOAD} {#TYPE} no {#NAMESPACE} > {$MEM.THRESHOLD}% for 30m — {ITEM.LASTVALUE}'
+                  priority: WARNING
+          url: '{$URL}/api/v1/query?query=max%20by%20(namespace%2C%20workload%2C%20workload_type)%20%28kube_pod_container_resource_limits%7Bresource%3D~%22cpu%7Cmemory%22%7D%20*%20on%20%28namespace%2Cpod%29%20group_left%28workload%2C%20workload_type%29%20namespace_workload_pod%3Akube_pod_owner%3Arelabel%29'
+          lld_macro_paths:
+            - lld_macro: '{#NAMESPACE}'
+              path: $.metric.namespace
+            - lld_macro: '{#TYPE}'
+              path: $.metric.workload_type
+            - lld_macro: '{#WORKLOAD}'
+              path: $.metric.workload
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.data.result[*]'
+      macros:
+        - macro: '{$CPU.THRESHOLD}'
+          value: '90'
+        - macro: '{$MEM.THRESHOLD}'
+          value: '90'
+        - macro: '{$NAMESPACE}'
+          value: '.*'
+        - macro: '{$URL}'
+          value: 'https://exemplo-prometheus.prf.gov.br'
